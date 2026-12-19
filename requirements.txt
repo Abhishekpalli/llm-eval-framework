@@ -1,0 +1,9 @@
+anthropic>=2.20
+pydantic>=2.7
+pyyaml>=6
+sqlglot>=27
+duckdb>=1.2
+pandas>=2.2
+streamlit>=1.40
+plotly>=5.20
+pytest>=8
