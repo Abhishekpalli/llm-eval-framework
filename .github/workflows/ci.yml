@@ -16,40 +16,55 @@ jobs:
       AGENT_DIR: ${{ github.workspace }}/agent
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt
+      - name: Unit tests
+        run: python -m pytest -q
+      # The agent repo is private: this needs the AGENT_REPO_TOKEN secret (fine-grained token,
+      # Contents: read). Without it the eval steps are skipped and only unit tests run.
+      - name: Check out the agent
+        id: agent
+        continue-on-error: true
+        uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/agentic-analytics-platform
           path: agent
           token: ${{ secrets.AGENT_REPO_TOKEN || github.token }}
+      - name: Agent repo not reachable
+        if: steps.agent.outcome != 'success'
+        run: echo "::warning::Skipping the eval suite. Add the AGENT_REPO_TOKEN secret so CI can check out agentic-analytics-platform."
       - uses: actions/setup-java@v4
+        if: steps.agent.outcome == 'success'
         with: {distribution: temurin, java-version: "21"}
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.12", cache: pip}
-      - run: pip install -r requirements.txt -r agent/requirements.txt
-      - name: Unit tests
-        run: python -m pytest -q
+      - run: pip install -r agent/requirements.txt
+        if: steps.agent.outcome == 'success'
       - name: Build the agent's warehouse (sample data)
+        if: steps.agent.outcome == 'success'
         working-directory: agent
         run: |
           python scripts/generate_sample_data.py --rows 50000
           python pipeline/spark_ingest.py
           cd warehouse && dbt build --profiles-dir .
       - name: Restore eval history
+        if: steps.agent.outcome == 'success'
         uses: actions/cache@v4
         with:
           path: runs/evals.db
           key: evals-db-${{ github.run_id }}
           restore-keys: evals-db-
       - name: Run eval suite
+        if: steps.agent.outcome == 'success'
         run: |
           if [ -n "$ANTHROPIC_API_KEY" ]; then V=ci-claude; else V=ci-offline; fi
           python -m evalkit run --agent-dir "$AGENT_DIR" --variant "$V" --json-out results.json
       - name: Regression gate
+        if: steps.agent.outcome == 'success'
         run: |
           if [ -n "$ANTHROPIC_API_KEY" ]; then T=baselines/thresholds.yaml; else T=baselines/thresholds_offline.yaml; fi
           python -m evalkit gate --thresholds "$T"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.agent.outcome == 'success'
         with:
           name: eval-results
           path: |
