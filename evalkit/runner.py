@@ -128,6 +128,8 @@ def run_eval(target: Target, dataset: str | Path, gold_executor: Callable[[str],
         results.append(r)
         if progress:
             print(f"{'PASS' if r['passed'] else 'FAIL'}  {r['case_id']:<8} {r['status']:<13} {case['question'][:70]}")
+            if resp.status == "error":  # show why, or a broken key or quota looks like a model regression
+                print(f"      {resp.answer[:300]}")
     judge_model = getattr(judge, "model", None)
     summary = {
         "run_id": uuid.uuid4().hex[:12], "started_at": started,
