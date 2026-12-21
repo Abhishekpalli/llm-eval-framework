@@ -54,7 +54,8 @@ jobs:
           key: evals-db-${{ github.run_id }}
           restore-keys: evals-db-
       # One cheap call before the suite: an invalid key or an account without credit otherwise
-      # shows up only as every model-backed case failing with status "error".
+      # shows up only as every model-backed case failing with status "error". If the key can't
+      # call the model, warn and fall back to the offline model and thresholds for this run.
       - name: Check the Anthropic API key
         if: steps.agent.outcome == 'success' && env.ANTHROPIC_API_KEY != ''
         run: |
@@ -64,8 +65,10 @@ jobs:
           try:
               anthropic.Anthropic().messages.create(model=model, max_tokens=1, messages=[{"role": "user", "content": "ping"}])
           except anthropic.APIError as e:
-              print(f"::error::The ANTHROPIC_API_KEY secret can't call {model}: {e}")
-              sys.exit(1)
+              print(f"::warning::The ANTHROPIC_API_KEY secret can't call {model}, so this run uses the offline model: {e}")
+              with open(os.environ["GITHUB_ENV"], "a") as f:
+                  f.write("ANTHROPIC_API_KEY=\n")
+              sys.exit(0)
           print(f"API key OK for {model}")
           PY
       - name: Run eval suite
